@@ -171,14 +171,16 @@ public class AnalyticsService : IAnalyticsService
     private static (DateTime Start, DateTime End) ResolveRange(
         DateTime? from, DateTime? to, int? year, int? month)
     {
+        // Query-string dates bind as DateTimeKind.Unspecified, which Npgsql
+        // rejects for timestamptz. Normalize like TransactionService does.
         if (from.HasValue && to.HasValue)
-            return (from.Value, to.Value);
+            return (from.Value.ToUniversalTime(), to.Value.ToUniversalTime());
 
         var (start, end) = MonthRange(year, month);
         if (from.HasValue)
-            return (from.Value, end);
+            return (from.Value.ToUniversalTime(), end);
         if (to.HasValue)
-            return (start, to.Value);
+            return (start, to.Value.ToUniversalTime());
 
         return (start, end);
     }

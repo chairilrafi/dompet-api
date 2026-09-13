@@ -1,11 +1,11 @@
 # dompet-api
 
-Backend untuk aplikasi manajemen dompet. .NET 8 Web API + EF Core + ASP.NET Core Identity + JWT Bearer, terkoneksi ke SQL Server.
+Backend untuk aplikasi manajemen dompet. .NET 8 Web API + EF Core + ASP.NET Core Identity + JWT Bearer, terkoneksi ke PostgreSQL.
 
 ## Prasyarat
 
 - .NET 8 SDK
-- SQL Server 2022 (via Docker, port 1433) — lihat [docker-compose](../docker-compose.yml) di folder `playground`
+- PostgreSQL 16+ (native via `brew services start postgresql@17`, port 5432, database `Dompet`)
 - `dotnet-ef` tool (untuk migrasi):
   ```bash
   dotnet tool install --global dotnet-ef --version 8.0.11
@@ -18,7 +18,7 @@ Connection string ada di `appsettings.Development.json`:
 
 ```json
 "ConnectionStrings": {
-  "Default": "Server=localhost,1433;Database=Dompet;User Id=sa;Password=Your_Str0ng_P@ss!;TrustServerCertificate=True;"
+  "Default": "Host=localhost;Port=5432;Database=Dompet;Username=postgres;Password=postgres;"
 }
 ```
 
@@ -49,7 +49,7 @@ dotnet ef migrations add <NamaMigrasi>
 dotnet ef database update
 ```
 
-Migration existing: `InitialCreate`, `ChangeTransactionDateToUtc`, `AddTransactionCompositeIndexes`.
+Migration existing: `InitialCreate` (PostgreSQL; migrasi lama SQL Server sudah dihapus).
 
 ## Test
 
@@ -107,92 +107,50 @@ Response (camelCase):
 
 Create/update: field `date` opsional (`DateTime?`). Kalau tidak dikirim saat create → `UtcNow`; saat update → tanggal lama dipertahankan.
 
-## Deployment (Azure)
+## Deployment (homelab)
 
-Arsitektur target:
+Arsitektur:
 
 ```
-dompet-web  → Azure Static Web Apps   (custom domain + SSL, free)
-dompet-api  → Azure App Service F1    (https://dompet-api-xxx.azurewebsites.net)
-Dompet DB   → Azure SQL (free offer, 100k vCore-sec/bln)
+dompet-web  → GHCR image → compose :3102 → Caddy dompet.chairil.net (+ LAN)
+dompet-api  → GHCR image → compose :3101 → Caddy api-dompet.chairil.net (+ LAN)
+Dompet DB   → Postgres shared homelab (bukan container sendiri)
 ```
 
-### 1. Prasyarat
+Tiap push ke `main` → GitHub Actions build + push `:latest` → Watchtower auto-update (≤3 menit).
+
+### 1. File terkait
+
+- `Dockerfile`, `docker-compose.yml`, `.github/workflows/docker.yml` — di-commit
+- `.env.example` — template secret, di-commit. `.env` asli (ada secret) hanya di server `/srv/compose/dompet-api/.env`, JANGAN commit
+
+### 2. Setup sekali di server
 
 ```bash
-brew install azure-cli
-az login
-az provider register --namespace Microsoft.Sql
-az provider register --namespace Microsoft.Web
+# di homelab, siapkan DB + user di Postgres shared, lalu:
+git clone git@github.com:chairilrafi11/dompet-api.git /srv/compose/dompet-api
+cd /srv/compose/dompet-api
+cp .env.example .env && nano .env   # isi ConnectionStrings__Default + Jwt__Key
+docker compose up -d
 ```
 
-### 2. Resource group + Azure SQL
+### 3. Pindah data Azure → Postgres homelab (sekali saja)
 
 ```bash
-az group create --name dompet-rg --location southeastasia
-az sql server create --name dompet-sql --resource-group dompet-rg \
-  --admin-user dompetadmin --admin-password 'STRONG_PASSWORD'
-az sql db create --resource-group dompet-rg --server dompet-sql --name Dompet \
-  --edition GeneralPurpose --compute-model Serverless --family Gen5 --capacity 1 --free-limit true
+# di Mac ini (DB lokal sudah berisi data Azure):
+pg_dump -U chairil Dompet > dompet-20260913.sql
+# copy file ke homelab, lalu restore:
+psql -h <pg-homelab> -U <user> -d Dompet -f dompet-20260913.sql
 ```
 
-Firewall — izinkan service Azure + laptop dev:
+Alternatif bila DB homelab masih kosong: `dotnet ef database update` (dengan `ConnectionStrings__Default` ke PG homelab) lalu `dotnet run -- seed` untuk data demo.
 
-```bash
-az sql server firewall-rule create --resource-group dompet-rg --server dompet-sql \
-  --name allowazure --start-ip-address 0.0.0.0 --end-ip-address 0.0.0.0
-MYIP=$(curl -4 -s ifconfig.me)
-az sql server firewall-rule create --resource-group dompet-rg --server dompet-sql \
-  --name myip --start-ip-address $MYIP --end-ip-address $MYIP
-```
+### 4. Azure lama (tetap jalan, dibekukan)
 
-### 3. App Service + config
-
-```bash
-az appservice plan create --name dompet-plan --resource-group dompet-rg --sku F1 --is-linux
-az webapp create --name dompet-api --resource-group dompet-rg --plan dompet-plan --runtime "DOTNETCORE:8.0"
-```
-
-App settings (secret wajib di sini, bukan di repo):
-
-```bash
-az webapp config appsettings set --name dompet-api --resource-group dompet-rg --settings \
-  "ConnectionStrings__Default=Server=tcp:dompet-sql.database.windows.net,1433;Database=Dompet;User Id=dompetadmin;Password=STRONG_PASSWORD;Encrypt=True;" \
-  "Jwt__Key=GANTI_DENGAN_KEY_RANDOM_32_CHAR_MIN" \
-  "Jwt__Issuer=dompet-api" \
-  "Jwt__Audience=dompet-web" \
-  "Jwt__ExpiryDays=7"
-```
-
-> `Jwt__ExpiryDays` wajib ada — `JwtTokenService` membaca semua `Jwt:*`.
-
-### 4. Publish & deploy API
-
-```bash
-dotnet publish Dompet.Api.csproj -c Release -o publish
-cd publish && zip -r ../app.zip . && cd ..
-az webapp deploy --resource-group dompet-rg --name dompet-api --src-path app.zip
-```
-
-### 5. Migrasi + seed ke DB Azure
-
-```bash
-export ConnectionStrings__Default='Server=tcp:dompet-sql.database.windows.net,1433;Database=Dompet;User Id=dompetadmin;Password=STRONG_PASSWORD;Encrypt=True;'
-dotnet ef database update
-dotnet run -- seed
-```
-
-### 6. CORS
-
-Origin frontend dikonfigurasi di `Program.cs` (`AddCors` + `app.UseCors`). Tambah origin baru → ubah `Program.cs` → re-publish + re-deploy.
-
-### 7. Frontend (Static Web Apps)
-
-Di repo `dompet-web`: set `VITE_API_URL=https://dompet-api-xxx.azurewebsites.net/api` (wajib ada `/api`), lalu push — GitHub Actions (workflow SWA) otomatis build `dist` dan deploy.
-
-### 8. Budget alert
-
-Portal → Cost management + Billing → Budgets → atur `$5/bulan` + alert email (50/90/100%). Always-free seharusnya `$0`.
+App Azure (API + SWA + SQL) tetap live apa adanya. Workflow Azure di repo ini sudah
+dihapus, jadi push ke `main` TIDAK akan men-trigger deploy ke Azure — hanya
+GitHub Actions `docker.yml` (GHCR → homelab via Watchtower) yang jalan.
+Data Azure dan homelab berjalan terpisah dan akan divergen.
 
 ## Troubleshooting
 

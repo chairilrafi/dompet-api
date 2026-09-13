@@ -100,4 +100,33 @@ public class AnalyticsTests
         Assert.Equal(40000m, item.Expense);
         Assert.Equal(60000m, item.Net);
     }
+
+    [Fact]
+    public async Task Summary_AcceptsFromToDateRange()
+    {
+        var client = await ClientAsync();
+
+        // date-only query strings bind as DateTimeKind.Unspecified;
+        // Npgsql rejects Unspecified for timestamptz (500 on Postgres).
+        var response = await client.GetAsync("/api/analytics/summary?from=2000-01-01&to=2100-01-01");
+        response.EnsureSuccessStatusCode();
+        var summary = await response.Content.ReadFromJsonAsync<AnalyticsSummary>();
+
+        Assert.Equal(100000m, summary!.Income);
+        Assert.Equal(40000m, summary.Expense);
+    }
+
+    [Fact]
+    public async Task Trend_AcceptsFromToDateRange()
+    {
+        var client = await ClientAsync();
+
+        var response = await client.GetAsync("/api/analytics/trend?from=2000-01-01&to=2100-01-01");
+        response.EnsureSuccessStatusCode();
+        var trend = await response.Content.ReadFromJsonAsync<List<TrendPoint>>();
+
+        Assert.NotNull(trend);
+        Assert.Equal(100000m, trend.Sum(t => t.Income));
+        Assert.Equal(40000m, trend.Sum(t => t.Expense));
+    }
 }

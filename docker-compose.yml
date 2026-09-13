@@ -1,0 +1,14 @@
+services:
+  web:
+    image: ghcr.io/chairilrafi11/dompet-api:latest
+    container_name: dompet-api
+    restart: unless-stopped
+    env_file: [.env]
+    ports: ["127.0.0.1:3101:8080"]
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+      com.centurylinklabs.watchtower.scope: "homelab-apps"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 30s
+      retries: 3

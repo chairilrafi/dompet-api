@@ -13,14 +13,14 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddCors(options =>
     options.AddPolicy("web", policy =>
-        policy.WithOrigins("http://localhost:8021", "https://dompet-id.com", "https://white-sea-072efb700.7.azurestaticapps.net")
+        policy.WithOrigins("http://localhost:8021", "https://dompet.chairil.net", "http://dompet-web.homelab.lan")
               .AllowAnyHeader()
               .AllowAnyMethod()));
 
 builder.Services.AddControllers()
     .AddJsonOptions(o => o.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("Default")));
+    options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 
 builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
 {

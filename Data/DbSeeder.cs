@@ -12,7 +12,7 @@ public static class DbSeeder
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
 
-        if (!db.Database.IsSqlServer()) return;
+        if (!db.Database.IsNpgsql()) return;
         if (await users.FindByEmailAsync("demo@dompet.app") is not null) return;
 
         var user = new ApplicationUser

@@ -1,0 +1,8 @@
+bin/
+obj/
+.git/
+.env
+publish/
+app.zip
+Dockerfile
+docker-compose.yml
