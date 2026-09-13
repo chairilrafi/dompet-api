@@ -4,6 +4,11 @@ services:
     container_name: dompet-api
     restart: unless-stopped
     env_file: [.env]
+    environment:
+      # Hemat memori: Workstation GC + batasi heap ~120MB (default Server GC rakus di container kecil)
+      DOTNET_gcServer: "0"
+      DOTNET_GCHeapHardLimit: "7800000"
+      DOTNET_ThreadPool_MinThreads: "2"
     ports: ["127.0.0.1:3101:8080"]
     labels:
       com.centurylinklabs.watchtower.enable: "true"
