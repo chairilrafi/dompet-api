@@ -17,7 +17,7 @@ public class CategoryService : ICategoryService
 
         return await query
             .OrderBy(c => c.Name)
-            .Select(c => new CategoryDto(c.Id, c.Name, c.Type))
+            .Select(c => new CategoryDto(c.Id, c.Name, c.Type, c.ExcludeFromReports))
             .ToListAsync();
     }
 
@@ -28,10 +28,11 @@ public class CategoryService : ICategoryService
             UserId = userId,
             Name = request.Name.Trim(),
             Type = request.Type,
+            ExcludeFromReports = request.ExcludeFromReports,
         };
         _db.Categories.Add(category);
         await _db.SaveChangesAsync();
-        return new CategoryDto(category.Id, category.Name, category.Type);
+        return new CategoryDto(category.Id, category.Name, category.Type, category.ExcludeFromReports);
     }
 
     public async Task<CategoryDto?> UpdateCategoryAsync(string userId, int id, CategoryRequest request)
@@ -41,8 +42,9 @@ public class CategoryService : ICategoryService
 
         category.Name = request.Name.Trim();
         category.Type = request.Type;
+        category.ExcludeFromReports = request.ExcludeFromReports;
         await _db.SaveChangesAsync();
-        return new CategoryDto(category.Id, category.Name, category.Type);
+        return new CategoryDto(category.Id, category.Name, category.Type, category.ExcludeFromReports);
     }
 
     public async Task<(bool Deleted, string? Error)> DeleteCategoryAsync(string userId, int id)

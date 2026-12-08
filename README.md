@@ -113,7 +113,7 @@ Arsitektur:
 
 ```
 dompet-web  → GHCR image → compose :3102 → Caddy dompet.chairil.net (+ LAN)
-dompet-api  → GHCR image → compose :3101 → Caddy api-dompet.chairil.net (+ LAN)
+dompet-api  → GHCR image → compose :3101 → Caddy dompet-api.chairil.net (+ LAN)
 Dompet DB   → Postgres shared homelab (bukan container sendiri)
 ```
 

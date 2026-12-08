@@ -59,7 +59,7 @@ public class TransactionService : ITransactionService
             Amount = request.Amount,
             Type = request.Type,
             Note = request.Note,
-            Date = request.Date?.ToUniversalTime() ?? DateTime.UtcNow,
+            Date = request.Date.HasValue ? DateRange.ToUtc(request.Date.Value) : DateTime.UtcNow,
         };
 
         _db.Transactions.Add(transaction);
@@ -71,30 +71,36 @@ public class TransactionService : ITransactionService
             transaction.Type, transaction.Note, transaction.Date), null);
     }
 
-    public async Task<TransactionDto?> UpdateTransactionAsync(string userId, int id, TransactionRequest request)
+    public async Task<(TransactionDto?, string?)> UpdateTransactionAsync(string userId, int id, TransactionRequest request)
     {
         var transaction = await _db.Transactions.FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId);
-        if (transaction is null) return null;
+        if (transaction is null) return (null, null);
 
         var wallet = await _db.Wallets.FirstOrDefaultAsync(w => w.Id == request.WalletId && w.UserId == userId);
-        if (wallet is null) return null;
+        if (wallet is null) return (null, "Wallet not found");
 
         var category = await _db.Categories.FirstOrDefaultAsync(c => c.Id == request.CategoryId && c.UserId == userId);
-        if (category is null) return null;
+        if (category is null) return (null, "Category not found");
+
+        // Tipe transaksi wajib mengikuti tipe kategori, sama seperti saat membuat transaksi.
+        // Tanpa ini, edit bisa menghasilkan baris yang tidak konsisten (kategori expense
+        // dengan tipe income) dan merusak total saldo.
+        if (category.Type != (CategoryType)request.Type)
+            return (null, "Transaction type does not match category type");
 
         transaction.WalletId = request.WalletId;
         transaction.CategoryId = request.CategoryId;
         transaction.Amount = request.Amount;
         transaction.Type = request.Type;
         transaction.Note = request.Note;
-        if (request.Date.HasValue) transaction.Date = request.Date.Value.ToUniversalTime();
+        if (request.Date.HasValue) transaction.Date = DateRange.ToUtc(request.Date.Value);
 
         await _db.SaveChangesAsync();
 
-        return new TransactionDto(
+        return (new TransactionDto(
             transaction.Id, transaction.WalletId, wallet.Name,
             transaction.CategoryId, category.Name, transaction.Amount,
-            transaction.Type, transaction.Note, transaction.Date);
+            transaction.Type, transaction.Note, transaction.Date), null);
     }
 
     public async Task<bool> DeleteTransactionAsync(string userId, int id)

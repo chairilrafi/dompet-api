@@ -21,15 +21,29 @@ public class TransactionsController : ControllerBase
 
     [HttpGet]
     public async Task<ActionResult<PageResult<TransactionDto>>> Get(
-        [FromQuery] DateTime? dateFrom,
-        [FromQuery] DateTime? dateTo,
+        [FromQuery] string? dateFrom,
+        [FromQuery] string? dateTo,
         [FromQuery] int? categoryId,
         [FromQuery] int? walletId,
         [FromQuery] TransactionType? type,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
-        return Ok(await _transactions.GetTransactionsAsync(UserId, dateFrom, dateTo, categoryId, walletId, type, page, pageSize));
+        // Tanggal tanpa offset dibaca sebagai waktu lokal (WITA), bukan UTC.
+        DateTime? from = null, to = null;
+        if (!string.IsNullOrWhiteSpace(dateFrom))
+        {
+            if (!DateRange.TryParse(dateFrom, out var f)) return BadRequest(new { error = "dateFrom tidak valid" });
+            from = f;
+        }
+        if (!string.IsNullOrWhiteSpace(dateTo))
+        {
+            if (!DateRange.TryParse(dateTo, out var t)) return BadRequest(new { error = "dateTo tidak valid" });
+            // dateTo diperlakukan sebagai tanggal batas: ambil sampai akhir hari tersebut.
+            to = DateRange.EndOfLocalDay(t).AddTicks(-1);
+        }
+
+        return Ok(await _transactions.GetTransactionsAsync(UserId, from, to, categoryId, walletId, type, page, pageSize));
     }
 
     [HttpPost]
@@ -43,7 +57,8 @@ public class TransactionsController : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<ActionResult<TransactionDto>> Update(int id, [FromBody] TransactionRequest request)
     {
-        var data = await _transactions.UpdateTransactionAsync(UserId, id, request);
+        var (data, error) = await _transactions.UpdateTransactionAsync(UserId, id, request);
+        if (error is not null) return BadRequest(new { error });
         return data is null ? NotFound() : Ok(data);
     }
 

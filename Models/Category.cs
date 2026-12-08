@@ -8,4 +8,12 @@ public class Category
     public string UserId { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public CategoryType Type { get; set; }
+
+    /// <summary>
+    /// Kalau true, transaksi berkategori ini tidak dihitung di ringkasan, breakdown,
+    /// tren, maupun rekap dompet. Dipakai untuk perpindahan dana internal (Topup antar
+    /// dompet) dan transaksi uji coba developer, supaya tidak menggelembungkan
+    /// pemasukan/pengeluaran. Saldo dompet tetap dihitung penuh.
+    /// </summary>
+    public bool ExcludeFromReports { get; set; }
 }
